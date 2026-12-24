@@ -49,7 +49,6 @@ import {
 } from './fastForwardController';
 import { FramePacer } from './framePacer';
 import {
-  computeGbaCanvasRect,
   createDomFullscreenAdapter,
   FullscreenController,
   type FullscreenState,
@@ -111,6 +110,10 @@ import {
   type SaveOverwriteContext,
 } from './saveImport';
 import { GBA_SCREEN_HEIGHT, GBA_SCREEN_WIDTH, SaveRollbackCoordinator } from './saveSync';
+import {
+  createDomScreenDisplayView,
+  ScreenDisplayController,
+} from './screenDisplay';
 import {
   type AppSettings,
   createDefaultSettings,
@@ -226,6 +229,7 @@ class RustBoyAdvanceApp {
   private replayBuffer = new RollingReplayBuffer();
   private rewind: RewindController | null = null;
   private rewindVisualEffect: RewindVisualEffectController;
+  private readonly screenDisplay: ScreenDisplayController;
   private rgb565Renderer: Rgb565CanvasRenderer | null = null;
   private saveSync: SaveRollbackCoordinator;
   private fullscreen: FullscreenController;
@@ -263,7 +267,6 @@ class RustBoyAdvanceApp {
   private lastCrashSnapshot: CapturedDebugSnapshot | null = null;
   private downloadingDebug = false;
 
-  private layoutRafId: number | null = null;
   private paused = false;
   private pausedBeforeModal = false;
   private fastForward: FastForwardController;
@@ -296,6 +299,15 @@ class RustBoyAdvanceApp {
     if (!ctx) throw new Error('Could not acquire 2D canvas context');
     this.ctx = ctx;
 
+    this.screenDisplay = new ScreenDisplayController(
+      createDomScreenDisplayView({
+        stage: byId('screen-stage'),
+        bezel: byId('screen-bezel'),
+        canvas: this.canvas,
+        overlay: byId<HTMLCanvasElement>('display-effect-overlay'),
+      }),
+    );
+
     this.rewindVisualEffect = new RewindVisualEffectController(
       {
         bezel: byId('screen-bezel'),
@@ -305,6 +317,7 @@ class RustBoyAdvanceApp {
       {
         rewindEnabled: this.settings.rewindEnabled,
         effectEnabled: this.settings.rewindVisualEffect,
+        onChange: ({ active }) => this.screenDisplay.setRewinding(active),
       },
     );
 
@@ -620,13 +633,6 @@ class RustBoyAdvanceApp {
     }
   }
 
-  private cancelLayoutRaf(): void {
-    if (this.layoutRafId !== null) {
-      cancelAnimationFrame(this.layoutRafId);
-      this.layoutRafId = null;
-    }
-  }
-
   private syncAudioUnlockBanner(): void {
     const unlockBtn = byId('btn-audio-unlock');
     const audioState = this.audio.getState();
@@ -639,7 +645,6 @@ class RustBoyAdvanceApp {
     const visualReason: RewindVisualResetReason =
       reason === 'visibilitychange:hidden' ? 'visibility-hidden' : reason;
 
-    this.cancelLayoutRaf();
     this.clearToastTimer();
     this.fullscreen.cancelAutoHideTimer();
 
@@ -987,6 +992,10 @@ class RustBoyAdvanceApp {
     });
     this.fastForward.setSpeed(this.settings.fastForwardSpeed);
     this.updateTouchControlsVisibility();
+    this.screenDisplay.sync({
+      integerScaling: this.settings.integerScaling,
+      lcdGrid: this.settings.lcdGrid,
+    });
     this.updateFastForwardUi();
     this.updateRewindUi();
     this.updateVideoRecorderUi();
@@ -998,24 +1007,6 @@ class RustBoyAdvanceApp {
       isLandscape: isLandscapeViewport(),
       gamepadConnected: this.gamepad.getStatus().connected,
     });
-    if (this.fullscreen.getState().active) {
-      this.updateFullscreenCanvasLayout();
-    }
-  }
-
-  private updateFullscreenCanvasLayout(): void {
-    const bezel = byId('screen-bezel');
-    if (!this.fullscreen.getState().active) {
-      bezel.style.width = '';
-      bezel.style.height = '';
-      return;
-    }
-    const stage = byId('screen-stage');
-    const availW = stage.clientWidth || window.visualViewport?.width || window.innerWidth;
-    const availH = stage.clientHeight || window.visualViewport?.height || window.innerHeight;
-    const rect = computeGbaCanvasRect(availW, availH, window.devicePixelRatio || 1);
-    bezel.style.width = `${rect.widthCss}px`;
-    bezel.style.height = `${rect.heightCss}px`;
   }
 
   private applyFullscreenUi(state: FullscreenState): void {
@@ -1042,13 +1033,7 @@ class RustBoyAdvanceApp {
       !isStandalonePwa()
     );
 
-    this.cancelLayoutRaf();
-    if (!this.lifecycle.isBackgroundSuspended()) {
-      this.layoutRafId = requestAnimationFrame(() => {
-        this.layoutRafId = null;
-        this.updateFullscreenCanvasLayout();
-      });
-    }
+    this.screenDisplay.sync({ fullscreen: state.active });
   }
 
   private collectDebugEnvironment(): DebugEnvironmentInfo {
@@ -1122,7 +1107,6 @@ class RustBoyAdvanceApp {
     this.lastCrashSnapshot = this.captureCurrentDebugSnapshot(crash);
 
     if (this.emulator && (kind === 'wasm-panic' || kind === 'emulator-error')) {
-      this.cancelLayoutRaf();
       this.clearToastTimer();
       this.lifecycle.markCrashed();
       this.abortRewind();
@@ -2072,7 +2056,6 @@ class RustBoyAdvanceApp {
     options: { suspendAudio?: boolean } = {},
   ): Promise<void> {
     const suspendAudio = options.suspendAudio ?? true;
-    this.cancelLayoutRaf();
     this.clearToastTimer();
     this.lifecycle.setInGame(false, 'exit-to-library');
 
@@ -2776,6 +2759,8 @@ class RustBoyAdvanceApp {
 
   private syncSettingsForm(): void {
     byId<HTMLSelectElement>('setting-color-profile').value = this.settings.displayColorProfile;
+    byId<HTMLInputElement>('setting-lcd-grid').checked = this.settings.lcdGrid;
+    byId<HTMLInputElement>('setting-integer-scaling').checked = this.settings.integerScaling;
     byId<HTMLSelectElement>('setting-touch-mode').value = this.settings.touchControlsMode;
     byId<HTMLInputElement>('setting-skip-bios').checked = this.settings.skipBios;
     byId<HTMLSelectElement>('setting-ff-speed').value = String(this.settings.fastForwardSpeed);
@@ -3682,17 +3667,20 @@ class RustBoyAdvanceApp {
     });
     const onNativeFsChange = () => {
       this.fullscreen.handleNativeFullscreenChange();
-      this.updateFullscreenCanvasLayout();
     };
     document.addEventListener('fullscreenchange', onNativeFsChange);
     document.addEventListener('webkitfullscreenchange', onNativeFsChange);
 
-    // Viewport resize & orientation tracking for landscape+gamepad fullscreen gating & integer scaling
+    // Covers every stage size change: rotation, entering the player, touch controls, fullscreen
+    new ResizeObserver(() => this.screenDisplay.refreshLayout()).observe(byId('screen-stage'));
+
+    // Viewport resize & orientation tracking for landscape+gamepad fullscreen gating & display density
     const onViewportChange = () => {
       if (this.overflowMenu.isOpen()) {
         this.closeCardOverflowMenu(false);
       }
       this.updateFullscreenConditions();
+      this.screenDisplay.refreshLayout();
     };
     window.addEventListener('resize', onViewportChange);
     window.visualViewport?.addEventListener('resize', onViewportChange);
@@ -3794,6 +3782,18 @@ class RustBoyAdvanceApp {
         this.applyColorProfile(this.emulator);
         this.emulator.render_frame(this.ctx);
       }
+      void this.persistSettings();
+    });
+
+    byId<HTMLInputElement>('setting-lcd-grid').addEventListener('change', (e) => {
+      this.settings.lcdGrid = (e.target as HTMLInputElement).checked;
+      this.applySettingsToRuntime();
+      void this.persistSettings();
+    });
+
+    byId<HTMLInputElement>('setting-integer-scaling').addEventListener('change', (e) => {
+      this.settings.integerScaling = (e.target as HTMLInputElement).checked;
+      this.applySettingsToRuntime();
       void this.persistSettings();
     });
 

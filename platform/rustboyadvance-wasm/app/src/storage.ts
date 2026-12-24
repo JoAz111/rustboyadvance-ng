@@ -18,6 +18,12 @@ import {
   normalizeRewindVisualEffect,
 } from './rewindVisualEffect';
 import { OFFICIAL_BIOS_SHA256, sha256Hex } from './romUtils';
+import {
+  DEFAULT_INTEGER_SCALING,
+  DEFAULT_LCD_GRID,
+  normalizeIntegerScaling,
+  normalizeLcdGrid,
+} from './screenDisplay';
 
 const DB_NAME = 'rustboyadvance-pwa';
 const DB_VERSION = 3;
@@ -133,6 +139,8 @@ export interface AppSettings {
   rewindSpeed: number;
   rewindVisualEffect: boolean;
   displayColorProfile: DisplayColorProfile;
+  integerScaling: boolean;
+  lcdGrid: boolean;
 }
 
 export function createDefaultSettings(): AppSettings {
@@ -148,6 +156,8 @@ export function createDefaultSettings(): AppSettings {
     rewindSpeed: 2,
     rewindVisualEffect: DEFAULT_REWIND_VISUAL_EFFECT,
     displayColorProfile: DEFAULT_DISPLAY_COLOR_PROFILE,
+    integerScaling: DEFAULT_INTEGER_SCALING,
+    lcdGrid: DEFAULT_LCD_GRID,
   };
 }
 
@@ -187,6 +197,8 @@ export function normalizeSettings(raw?: Partial<AppSettings> | null): AppSetting
     rewindSpeed,
     rewindVisualEffect: normalizeRewindVisualEffect(raw.rewindVisualEffect),
     displayColorProfile: normalizeDisplayColorProfile(raw.displayColorProfile),
+    integerScaling: normalizeIntegerScaling(raw.integerScaling),
+    lcdGrid: normalizeLcdGrid(raw.lcdGrid),
   };
 }
 

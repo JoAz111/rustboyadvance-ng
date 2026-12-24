@@ -243,6 +243,25 @@ describe('storage & legacy migration helpers', () => {
     }
   });
 
+  it('persists integerScaling and lcdGrid separately and turns both off for legacy or invalid settings', async () => {
+    const off = { integerScaling: false, lcdGrid: false };
+    const defaults = createDefaultSettings();
+    expect(defaults).toMatchObject(off);
+    expect(normalizeSettings({ volume: 0.5 })).toMatchObject(off);
+    expect(
+      normalizeSettings({
+        integerScaling: 1 as unknown as boolean,
+        lcdGrid: 'lcd' as unknown as boolean,
+      }),
+    ).toMatchObject(off);
+
+    const storage = new MemoryStorage();
+    for (const changes of [{ lcdGrid: true }, { integerScaling: true }]) {
+      await storage.saveSettings({ ...defaults, ...changes });
+      expect(await storage.getSettings()).toMatchObject({ ...off, ...changes });
+    }
+  });
+
   it('defaults fastForwardSpeed to 3, preserves saved 2/4/unlimited, normalizes invalid values, and migrates legacy gamepad Select [8, 6]', async () => {
     const defaults = createDefaultSettings();
     expect(defaults.fastForwardSpeed).toBe(3);
