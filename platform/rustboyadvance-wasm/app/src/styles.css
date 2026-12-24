@@ -1301,11 +1301,25 @@ body {
   justify-content: center;
 }
 
+/* Keeps the LCD grid's blending to the picture, without changing how the overlays stack */
+.screen-picture {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+/* ScreenDisplayController scales both canvases with a transform */
+#gba-screen,
+.display-effect-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
 #gba-screen {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: contain;
+  width: 240px;
+  height: 160px;
   image-rendering: -webkit-optimize-contrast;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
@@ -1318,6 +1332,13 @@ body {
 #gba-screen.gba-screen--rewinding {
   filter: grayscale(1) contrast(1.08) brightness(0.95);
   transition: filter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* LCD grid, multiplied with the picture so black stays black */
+.display-effect-overlay {
+  z-index: 5;
+  pointer-events: none;
+  mix-blend-mode: multiply;
 }
 
 /* Purely GPU-composited Sands of Time radial vignette overlay (strictly below HUD & status pills) */
@@ -1598,8 +1619,6 @@ body {
 }
 
 .play-stage--controls-hidden .screen-bezel {
-  height: 100%;
-  width: auto;
   max-width: 100%;
 }
 
@@ -1642,7 +1661,8 @@ body.fullscreen-scroll-lock {
   background: #000;
 }
 
-.player-view--fullscreen .screen-bezel {
+/* .play-stage outranks the desktop size limits, which also match in fullscreen */
+.player-view--fullscreen .play-stage .screen-bezel {
   border-radius: 0;
   box-shadow: none;
   max-width: none;
@@ -1729,8 +1749,6 @@ body.fullscreen-scroll-lock {
   }
 
   .screen-bezel {
-    height: 100%;
-    width: auto;
     max-width: 100%;
     border-radius: 6px;
   }
@@ -1825,7 +1843,6 @@ body.fullscreen-scroll-lock {
 @media (min-width: 840px) and (min-height: 621px) {
   .screen-bezel {
     max-height: calc(100dvh - 300px);
-    width: auto;
   }
   .play-stage--controls-hidden .screen-bezel {
     max-height: calc(100dvh - 80px);

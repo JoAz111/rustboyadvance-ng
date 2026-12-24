@@ -288,7 +288,10 @@
         <!-- GBA Screen -->
         <div id="screen-stage" class="screen-stage">
           <div id="screen-bezel" class="screen-bezel">
-            <canvas id="gba-screen" width="240" height="160"></canvas>
+            <div class="screen-picture">
+              <canvas id="gba-screen" width="240" height="160"></canvas>
+              <canvas id="display-effect-overlay" class="display-effect-overlay" aria-hidden="true" hidden></canvas>
+            </div>
             <div id="rewind-effect-overlay" class="rewind-effect-overlay" aria-hidden="true"></div>
             <div id="rewind-status-pill" class="rewind-status-pill mono" aria-live="polite" hidden>
               &#8634; REW 2x &middot; -0.0s
@@ -462,6 +465,22 @@
                 <option value="agb-001">GBA Classic (AGB-001)</option>
                 <option value="ags-101">GBA SP Backlit (AGS-101)</option>
               </select>
+            </label>
+
+            <label class="setting-row setting-row--with-desc">
+              <span class="setting-label-group">
+                <span>LCD Grid</span>
+                <span class="setting-desc muted">Show the red, green and blue subpixels of a real GBA screen</span>
+              </span>
+              <input id="setting-lcd-grid" type="checkbox" />
+            </label>
+
+            <label class="setting-row setting-row--with-desc">
+              <span class="setting-label-group">
+                <span>Integer Scaling</span>
+                <span class="setting-desc muted">Make every game pixel the same size. The picture may be smaller.</span>
+              </span>
+              <input id="setting-integer-scaling" type="checkbox" />
             </label>
           </section>
 
